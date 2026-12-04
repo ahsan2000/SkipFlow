@@ -18,6 +18,6 @@ android {
  sourceSets.getByName("main").assets.srcDir("src/androidMain/assets")
  namespace = "com.ahsan.skipflow"
  compileSdk = 36
- defaultConfig { applicationId = "com.ahsan.skipflow"; minSdk = 26; targetSdk = 36; versionCode = 8; versionName = "0.5.0"; testInstrumentationRunner = "com.ahsan.skipflow.VolumeInstrumentation" }
+ defaultConfig { applicationId = "com.ahsan.skipflow"; minSdk = 26; targetSdk = 36; versionCode = 9; versionName = "0.6.0"; testInstrumentationRunner = "com.ahsan.skipflow.VolumeInstrumentation" }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }

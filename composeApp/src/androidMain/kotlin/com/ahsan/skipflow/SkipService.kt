@@ -10,8 +10,10 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
 class SkipService : AccessibilityService() {
+    private val watchedKeys = setOf("enabled","lower_ad_volume","floating_controls","skip_animation",SkipPolicy.YOUTUBE,SkipPolicy.MUSIC)
     private val handler = Handler(Looper.getMainLooper())
     private var lastClick = -2000L
     private var lastScan = 0L
@@ -20,7 +22,7 @@ class SkipService : AccessibilityService() {
     private lateinit var floating: OverlayHost
     private lateinit var prefs: SharedPreferences
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in setOf("enabled","lower_ad_volume","floating_controls","skip_animation",SkipPolicy.YOUTUBE,SkipPolicy.MUSIC)) handler.post {
+        if (key in watchedKeys) handler.post {
             if (::floating.isInitialized) floating.refresh()
             if (key == "skip_animation" && !prefs.getBoolean("skip_animation",true)) floating.clearCelebration()
             inspect()
@@ -30,12 +32,22 @@ class SkipService : AccessibilityService() {
         }
     }
     private val scan = object : Runnable {
-        override fun run() { inspect(); handler.postDelayed(this,650) }
+        // Events from YouTube wake the service instantly; the timer is only a fallback.
+        override fun run() { inspect(); handler.postDelayed(this,if (playerSeen) 650 else 1500) }
     }
+    private val eventScan = Runnable { eventPending = false; inspect() }
+    private var eventPending = false
+    private var playerSeen = false
+    private var floatingShown: Boolean? = null
+    private lateinit var power: PowerManager
+    private lateinit var keyguard: KeyguardManager
     override fun onServiceConnected() {
         prefs = getSharedPreferences("skipflow",Context.MODE_PRIVATE)
+        power = getSystemService(POWER_SERVICE) as PowerManager
+        keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         if (::floating.isInitialized) floating.close()
         floating = OverlayHost(this,prefs)
+        floatingShown = null
         volume = AdVolumeController(this,prefs)
         volume.recover()
         prefs.unregisterOnSharedPreferenceChangeListener(settingsListener)
@@ -44,86 +56,137 @@ class SkipService : AccessibilityService() {
         handler.post(scan)
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (::volume.isInitialized && SystemClock.elapsedRealtime()-lastScan > 200) inspect()
+        if (!::volume.isInitialized || eventPending) return
+        // Coalesce bursts of content changes into one scan, at most every 200 ms.
+        eventPending = true
+        handler.postDelayed(eventScan,(lastScan+200-SystemClock.elapsedRealtime()).coerceIn(0,200))
     }
     private fun unknownWindow() {
         // Short gaps can occur during ad transitions or Android's volume overlay.
         if (lastScan-lastReadable > 3000) volume.stop()
     }
-    private fun screenAvailable() = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive &&
-        !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+    private fun screenAvailable() = power.isInteractive && !keyguard.isKeyguardLocked
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         if (::floating.isInitialized) floating.configurationChanged()
         if (::floating.isInitialized) floating.clearCelebration()
     }
+    private fun showFloating(show: Boolean) {
+        if (floatingShown == show) return
+        floatingShown = show
+        floating.setVisible(show)
+    }
+    /** YouTube roots in every visible app window: full screen, split screen, pop-up view or picture-in-picture. */
+    private fun playerRoots(): List<AccessibilityNodeInfo> {
+        val roots = ArrayList<AccessibilityNodeInfo>(2)
+        val list = try { windows } catch (_: RuntimeException) { emptyList() }
+        for (window in list) {
+            if (window.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val root = window.root ?: continue
+            if (SkipPolicy.supports(root.packageName?.toString().orEmpty())) roots.add(root) else root.recycle()
+        }
+        if (roots.isEmpty()) rootInActiveWindow?.let { root ->
+            if (SkipPolicy.supports(root.packageName?.toString().orEmpty())) roots.add(root) else root.recycle()
+        }
+        return roots
+    }
+    private class Scan(var ad: Boolean = false, var badge: Boolean = false, var complete: Boolean = true,
+        var skip: AccessibilityNodeInfo? = null, var shortSkip: AccessibilityNodeInfo? = null)
     private fun inspect() {
         if (!::volume.isInitialized) return
+        handler.removeCallbacks(eventScan); eventPending = false
         lastScan = SystemClock.elapsedRealtime()
         val screenOn=screenAvailable()
-        floating.setVisible(screenOn && prefs.getBoolean("floating_controls",true))
+        showFloating(screenOn && prefs.getBoolean("floating_controls",true))
         if (!screenOn) floating.clearCelebration()
-        if (!prefs.getBoolean("enabled",false) || !screenOn) { volume.stop(); return }
+        if (!prefs.getBoolean("enabled",false) || !screenOn) { volume.stop(); playerSeen = false; return }
         // Keep blocking Accessibility tree queries off the gesture's UI frames.
         // The normal timer resumes scanning as soon as the handle is released.
         if (floating.isInteracting) return
-        val root = rootInActiveWindow ?: run { unknownWindow(); return }
+        val roots = playerRoots()
+        if (roots.isEmpty()) {
+            playerSeen = false
+            val active = rootInActiveWindow
+            val pkg = active?.packageName?.toString()
+            active?.recycle()
+            if (pkg == null || pkg == "com.android.systemui" || pkg == "android") unknownWindow() else volume.stop()
+            return
+        }
+        playerSeen = true
+        val result = Scan()
+        var target: String? = null
         try {
-            val pkg = root.packageName?.toString() ?: run { unknownWindow(); return }
-            if (!SkipPolicy.supports(pkg)) {
-                if (pkg == "com.android.systemui" || pkg == "android") unknownWindow() else volume.stop()
-                return
+            for (root in roots) {
+                val pkg = root.packageName?.toString() ?: continue
+                if (!prefs.getBoolean(pkg,true)) continue
+                target = target ?: pkg
+                scanTree(root,pkg,result)
+                if (result.skip != null && result.ad) break
             }
-            if (!prefs.getBoolean(pkg,true)) { volume.stop(); return }
-            val lowerVolume = prefs.getBoolean("lower_ad_volume",true)
-            if (!lowerVolume) volume.stop()
-            val queue = java.util.ArrayDeque<Pair<AccessibilityNodeInfo, Boolean>>()
-            queue.add(AccessibilityNodeInfo.obtain(root) to false)
-            var visited = 0
-            var ad = false
-            var badge = false
-            var skip: AccessibilityNodeInfo? = null
-            try {
-                while (queue.isNotEmpty() && visited++ < 1200) {
-                    val (node, parentIsPlayer) = queue.removeFirst()
-                    val insidePlayer = parentIsPlayer || AdSignals.isPlayer(pkg,node.viewIdResourceName)
-                    try {
-                        if (node.packageName?.toString() == pkg && node.isVisibleToUser) {
-                            val id = node.viewIdResourceName
-                            val text = node.text?.toString()
-                            val description = node.contentDescription?.toString()
-                            ad = ad || AdSignals.isStrongAd(pkg,id,text,description)
-                            badge = badge || (insidePlayer && AdSignals.isPlayerBadge(pkg,id,text,description))
-                            if (skip == null && node.isEnabled && SkipPolicy.matches(pkg,id,text,description)) skip = AccessibilityNodeInfo.obtain(node)
-                        }
-                        for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it to insidePlayer) }
-                    } finally { node.recycle() }
+            if (target == null) { volume.stop(); return }
+            // The independent overlay can pause while a remote tree query is waiting.
+            // Revalidate current settings before applying its result.
+            if (!prefs.getBoolean("enabled",false) || !screenAvailable()) { volume.stop(); return }
+            val adNow = result.ad || result.badge
+            if (adNow || result.complete) {
+                lastReadable = lastScan
+                if (prefs.getBoolean("lower_ad_volume",true)) volume.observe(adNow,lastScan) else volume.stop()
+            } else unknownWindow()
+            // A bare "Skip" label only counts inside the player while an ad is showing.
+            val skip = result.skip ?: result.shortSkip.takeIf { adNow }
+            // Volume is lowered before clicking; disappearance of ad controls restores it later.
+            if (skip != null && lastScan-lastClick >= 1400 && click(skip)) {
+                lastClick = SystemClock.elapsedRealtime()
+                val previous=prefs.getInt("count",0)
+                if (previous < Int.MAX_VALUE) {
+                    prefs.edit().putInt("count",previous+1).apply()
+                    if (prefs.getBoolean("skip_animation",true)) floating.showCelebration(previous)
                 }
-                // The independent overlay can pause while a remote tree query is waiting.
-                // Revalidate current settings before applying its result.
-                if (!prefs.getBoolean("enabled",false) || !prefs.getBoolean(pkg,true) || !screenAvailable()) {
-                    volume.stop();return
-                }
-                if (ad || badge || queue.isEmpty()) {
-                    lastReadable = lastScan
-                    if (prefs.getBoolean("lower_ad_volume",true)) volume.observe(ad || badge,lastScan) else volume.stop()
-                } else unknownWindow()
-                // Volume is lowered before clicking; disappearance of ad controls restores it later.
-                if (skip != null && lastScan-lastClick >= 1400 && click(skip!!,pkg)) {
-                    lastClick = SystemClock.elapsedRealtime()
-                    val previous=prefs.getInt("count",0)
-                    if (previous < Int.MAX_VALUE) {
-                        prefs.edit().putInt("count",previous+1).apply()
-                        if (prefs.getBoolean("skip_animation",true)) floating.showCelebration(previous)
-                    }
-                }
-            } finally {
-                skip?.recycle()
-                while (queue.isNotEmpty()) queue.removeFirst().first.recycle()
             }
-        } finally { root.recycle() }
+        } finally {
+            result.skip?.recycle(); result.shortSkip?.recycle()
+            roots.forEach { it.recycle() }
+        }
     }
-    private fun click(node: AccessibilityNodeInfo,pkg: String): Boolean {
+    /** Depth-first, player subtree first, so a long recommendation list cannot starve the player. */
+    private fun scanTree(root: AccessibilityNodeInfo, pkg: String, result: Scan) {
+        val stack = java.util.ArrayDeque<Pair<AccessibilityNodeInfo, Boolean>>()
+        stack.add(AccessibilityNodeInfo.obtain(root) to false)
+        var visited = 0
+        try {
+            while (stack.isNotEmpty()) {
+                if (visited++ >= 1500) { result.complete = false; return }
+                val (node, parentIsPlayer) = stack.removeFirst()
+                try {
+                    // Invisible containers have no visible controls below them.
+                    if (!node.isVisibleToUser) continue
+                    val id = node.viewIdResourceName
+                    val insidePlayer = parentIsPlayer || AdSignals.isPlayer(pkg,id)
+                    if (node.packageName?.toString() == pkg) {
+                        val text = node.text?.toString()
+                        val description = node.contentDescription?.toString()
+                        if (text != null || description != null || id != null) {
+                            result.ad = result.ad || AdSignals.isStrongAd(pkg,id,text,description)
+                            result.badge = result.badge || (insidePlayer && AdSignals.isPlayerBadge(pkg,id,text,description))
+                            if (node.isEnabled) {
+                                if (result.skip == null && SkipPolicy.matches(pkg,id,text,description)) result.skip = AccessibilityNodeInfo.obtain(node)
+                                else if (insidePlayer && result.shortSkip == null && SkipPolicy.matchesShort(pkg,text,description)) result.shortSkip = AccessibilityNodeInfo.obtain(node)
+                            }
+                        }
+                    }
+                    if (result.skip != null && result.ad) return
+                    val count = node.childCount
+                    // Player children go to the front, everything else waits at the back.
+                    if (insidePlayer) for (i in count-1 downTo 0) node.getChild(i)?.let { stack.addFirst(it to true) }
+                    else for (i in 0 until count) node.getChild(i)?.let { stack.addLast(it to false) }
+                } finally { node.recycle() }
+            }
+        } finally {
+            while (stack.isNotEmpty()) stack.removeFirst().first.recycle()
+        }
+    }
+    private fun click(node: AccessibilityNodeInfo): Boolean {
+        val pkg = node.packageName?.toString() ?: return false
         var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
         try {
             repeat(3) {

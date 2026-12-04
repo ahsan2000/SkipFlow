@@ -131,21 +131,22 @@ fun App(
     lowerAdVolume: Boolean, volumeActive: Boolean, onLowerAdVolume: (Boolean)->Unit,
     floatingControls: Boolean, skipAnimation: Boolean, onFloatingControls: (Boolean)->Unit,
     onSkipAnimation: (Boolean)->Unit, onPreviewAnimation: ()->Unit,
-    onSetup: ()->Unit, onPortfolio: ()->Unit, onOpenApp: (String)->Unit
+    onSetup: ()->Unit, onPortfolio: ()->Unit, onOpenApp: (String)->Unit,
+    version: String = ""
 ) {
     var showGuide by remember { mutableStateOf(false) }
     val active = enabled && connected
     val accent by animateColorAsState(if (active) Mint else if (connected) Color(0xFFAAC9FF) else Color(0xFFF2CB8B))
     Surface(Modifier.fillMaxSize(), color = Ink) {
         Column(Modifier.safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal=24.dp, vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().widthIn(max=1120.dp).align(Alignment.CenterHorizontally).padding(horizontal=24.dp, vertical=8.dp), verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Panel).border(1.dp,Line,RoundedCornerShape(13.dp)), contentAlignment=Alignment.Center) { FlowMark(Modifier.size(34.dp)) }
                 Spacer(Modifier.width(10.dp))
                 Text("SkipFlow", fontSize=21.sp, fontWeight=FontWeight.Bold, letterSpacing=(-.5).sp, modifier=Modifier.weight(1f))
                 TextButton(onClick={showGuide=true}) { Text("Guide", color=Muted) }
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=24.dp).padding(top=16.dp,bottom=24.dp), verticalArrangement=Arrangement.spacedBy(22.dp)) {
-                Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            val primary: @Composable ColumnScope.(Boolean) -> Unit = { headline ->
+                if (headline) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text("Stay in your flow.", fontSize=29.sp, lineHeight=35.sp, letterSpacing=(-.8).sp, fontWeight=FontWeight.Bold, modifier=Modifier.semantics { heading() })
                     Text("Your music. Fewer interruptions.", fontSize=14.sp, color=Muted)
                 }
@@ -173,6 +174,8 @@ fun App(
                     Column(Modifier.weight(1f)) { Text("Skip clicks",fontWeight=FontWeight.Bold,fontSize=13.sp); Text("Since you started",fontSize=11.sp,color=Muted) }
                     Glyph("shield",Modifier.size(22.dp),Muted)
                 }
+            }
+            val settings: @Composable ColumnScope.() -> Unit = {
                 Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         Text("Connected apps",fontSize=16.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f).semantics { heading() })
@@ -183,7 +186,7 @@ fun App(
                         HorizontalDivider(Modifier.padding(horizontal=18.dp),color=Line)
                         AppRow("YouTube Music","Keep your listening flowing",true,music,onMusic) { onOpenApp(SkipPolicy.MUSIC) }
                     }
-                    Text("Keep the screen on and the player visible. Ads without a Skip button keep playing; their volume can still be lowered when detected.",fontSize=12.sp,lineHeight=18.sp,color=Muted)
+                    Text("Works in full screen, the side-by-side player, the miniplayer and split screen. Keep the screen on. Ads without a Skip button keep playing; their volume can still be lowered when detected.",fontSize=12.sp,lineHeight=18.sp,color=Muted)
                 }
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel).border(1.dp,Line,RoundedCornerShape(22.dp)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
@@ -216,6 +219,8 @@ fun App(
                     Text("1 + $count = ${count.toLong()+1}",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Mint)
                     TextButton(onClick=onPreviewAnimation,modifier=Modifier.fillMaxWidth()) { Text("Preview animation · doesn't change your count",fontSize=11.sp) }
                 }
+            }
+            val trailing: @Composable ColumnScope.() -> Unit = {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF102520)).padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Glyph("shield",Modifier.size(22.dp))
                     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -230,7 +235,19 @@ fun App(
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) { Text("Built by Ahsan Nawaz",fontSize=13.sp,fontWeight=FontWeight.Bold); Text("Explore my portfolio",fontSize=11.sp,color=Muted) }
                     Glyph("arrow",Modifier.size(20.dp),Muted)
                 }
-                Text("SKIPFLOW  /  0.5.0",fontSize=9.sp,letterSpacing=1.7.sp,color=Muted.copy(alpha=.65f),modifier=Modifier.align(Alignment.CenterHorizontally))
+                Text("SKIPFLOW  /  ${version.ifBlank { "0.6.0" }}",fontSize=9.sp,letterSpacing=1.7.sp,color=Muted.copy(alpha=.65f),modifier=Modifier.align(Alignment.CenterHorizontally))
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment=Alignment.TopCenter) {
+                val tall = maxHeight >= 520.dp
+                if (maxWidth >= 720.dp) {
+                    // Landscape phones, tablets and car displays: two scrolling columns.
+                    Row(Modifier.widthIn(max=1120.dp).fillMaxHeight().padding(horizontal=24.dp), horizontalArrangement=Arrangement.spacedBy(24.dp)) {
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top=16.dp,bottom=24.dp), verticalArrangement=Arrangement.spacedBy(22.dp)) { primary(tall); trailing() }
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top=16.dp,bottom=24.dp), verticalArrangement=Arrangement.spacedBy(22.dp)) { settings() }
+                    }
+                } else {
+                    Column(Modifier.widthIn(max=640.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal=24.dp).padding(top=16.dp,bottom=24.dp), verticalArrangement=Arrangement.spacedBy(22.dp)) { primary(true); settings(); trailing() }
+                }
             }
         }
         if (showGuide) ModalBottomSheet(onDismissRequest={showGuide=false},containerColor=Panel) {

@@ -1,13 +1,13 @@
 # Building and sharing SkipFlow releases
 
 ## Current download
-Public assets are in releases/v0.5.0/:
-- SkipFlow-v0.5.0.apk
+Public assets are in releases/v0.6.0/:
+- SkipFlow-v0.6.0.apk
 - SHA256SUMS
 - SIGNATURE.txt
 - RELEASE-NOTES.md
 
-For GitHub: create a release tagged v0.5.0, paste RELEASE-NOTES.md into its description, and attach the APK and checksum file. SIGNATURE.txt may also be attached. No GitHub upload was performed by the assistant.
+For GitHub: create a release tagged v0.6.0, paste RELEASE-NOTES.md into its description, and attach the APK and checksum file. SIGNATURE.txt may also be attached. No GitHub upload was performed by the assistant.
 
 ## Private signing material
 .signing/ contains the private release keystore and its password file. Keep that folder private and securely backed up outside the repository. It is Git-ignored, as are common keystore extensions. Never attach it to a GitHub release. Future official APK updates must use this same key; losing it prevents updating installations signed with it.
@@ -39,7 +39,7 @@ cd /data/mobile_apps/skipflow
 git add .
 git status
 git diff --cached --stat
-git commit -m "Prepare SkipFlow v0.5.0 release"
+git commit -m "Prepare SkipFlow v0.6.0 release"
 git push origin main
 ```
 
@@ -47,11 +47,11 @@ Review the staged file list before committing. Private signing files and the APK
 
 ## Create the GitHub Release in your browser
 1. Open your GitHub repository and select Releases, then Draft a new release (or Create a new release for the first one).
-2. In the tag selector, enter v0.5.0 and create that tag, targeting main after the source push.
-3. Set the title to SkipFlow v0.5.0.
-4. Paste releases/v0.5.0/RELEASE-NOTES.md into the description.
-5. Attach the local releases/v0.5.0/SkipFlow-v0.5.0.apk and SHA256SUMS files. SIGNATURE.txt is optional and public. These are release attachments, not source commits.
-6. For this first beta, mark it as a pre-release. Review the files, then click Publish release.
+2. In the tag selector, enter v0.6.0 and create that tag, targeting main after the source push.
+3. Set the title to SkipFlow v0.6.0.
+4. Paste releases/v0.6.0/RELEASE-NOTES.md into the description.
+5. Attach the local releases/v0.6.0/SkipFlow-v0.6.0.apk and SHA256SUMS files. SIGNATURE.txt is optional and public. These are release attachments, not source commits.
+6. Mark it as a pre-release if it is still a beta. Review the files, then click Publish release.
 7. Open the published release and confirm the APK appears under Assets. Share the release page URL so people can download it.
 
 Official instructions: https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository

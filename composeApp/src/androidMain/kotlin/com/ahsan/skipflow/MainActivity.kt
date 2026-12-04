@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val prefs = getSharedPreferences("skipflow", MODE_PRIVATE)
+        val version = runCatching { packageManager.getPackageInfo(packageName,0).versionName }.getOrNull().orEmpty()
         val brandFont = FontFamily(Font(R.font.lato_regular,FontWeight.Normal),Font(R.font.lato_bold,FontWeight.Bold))
         setContent {
             var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
@@ -96,7 +97,8 @@ class MainActivity : ComponentActivity() {
                         val launch = packageManager.getLaunchIntentForPackage(pkg)
                         if (launch != null) startActivity(launch)
                         else Toast.makeText(this,"This app is not installed in your current profile.",Toast.LENGTH_SHORT).show()
-                    }
+                    },
+                    version=version
                 )
                 if (disclosure) AlertDialog(
                     onDismissRequest={disclosure=false},

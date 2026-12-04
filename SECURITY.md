@@ -1,33 +1,32 @@
 # Security and download verification
 
-## VirusTotal scan: v0.5.0
+## VirusTotal scan: v0.6.0
 
 | Item | Recorded value |
 | --- | --- |
-| File | `SkipFlow-v0.5.0.apk` |
+| File | `SkipFlow-v0.6.0.apk` |
 | Package | `com.ahsan.skipflow` |
 | VirusTotal result | **0 / 67 vendors flagged the file as malicious** |
-| Report checked | November 18, 2026 |
-| Last analysis shown | November 16, 2026, 11:54:50 PKT (UTC+05:00) |
-| APK SHA-256 | `2b866654a05901a542038fcabb595778124dab772bffbd720f3ca76ca3e44c11` |
+| Report checked | December 4, 2026 |
+| APK SHA-256 | `3dd841d3963c068a40288a7287993867d2a705ab4efdb4ba958ce62b95a29239` |
 
-[Inspect the public VirusTotal report](https://www.virustotal.com/gui/file/2b866654a05901a542038fcabb595778124dab772bffbd720f3ca76ca3e44c11/detection). Some engines cannot process this file type; the table records the report's detection ratio, not a certification from every engine. Results can change after reanalysis. This page documents the observed report; it does not alter the VirusTotal result.
+[Inspect the public VirusTotal report](https://www.virustotal.com/gui/file/3dd841d3963c068a40288a7287993867d2a705ab4efdb4ba958ce62b95a29239/detection). Some engines cannot process this file type; the table records the report's detection ratio, not a certification from every engine. Results can change after reanalysis. This page documents the observed report; it does not alter the VirusTotal result.
 
 A clean scan cannot establish that software is risk-free. It also does not establish Google Play policy compliance or Play Protect approval. The result above applies only to the exact file hash listed.
 
 ## Obtain and check the APK
 
-Download from the [official release](https://github.com/ahsan2000/SkipFlow/releases/tag/v0.5.0). Avoid modified APKs or mirrors whose hashes differ. Compare the downloaded APK against [SHA256SUMS](releases/v0.5.0/SHA256SUMS):
+Download from the [official release](https://github.com/ahsan2000/SkipFlow/releases/tag/v0.6.0). Avoid modified APKs or mirrors whose hashes differ. Compare the downloaded APK against [SHA256SUMS](releases/v0.6.0/SHA256SUMS):
 
 ```sh
-# Place SHA256SUMS beside SkipFlow-v0.5.0.apk, then run in that folder:
+# Place SHA256SUMS beside SkipFlow-v0.6.0.apk, then run in that folder:
 sha256sum -c SHA256SUMS
 ```
 
 On Windows PowerShell:
 
 ```powershell
-Get-FileHash .\SkipFlow-v0.5.0.apk -Algorithm SHA256
+Get-FileHash .\SkipFlow-v0.6.0.apk -Algorithm SHA256
 ```
 
 The hash must match the table above. If it differs, do not install that file. These checks establish artifact identity, not the absence of vulnerabilities.
@@ -37,7 +36,7 @@ The hash must match the table above. If it differs, do not install that file. Th
 With Android SDK Build Tools available:
 
 ```sh
-apksigner verify --verbose --print-certs SkipFlow-v0.5.0.apk
+apksigner verify --verbose --print-certs SkipFlow-v0.6.0.apk
 ```
 
 The signature should verify, and the signer certificate SHA-256 should match:
@@ -46,11 +45,11 @@ The signature should verify, and the signer certificate SHA-256 should match:
 d69238dabee5e9127e5d926f0610a9fa16b69279abb2065e9bdbd2d26255e475
 ```
 
-The release verification record is in [SIGNATURE.txt](releases/v0.5.0/SIGNATURE.txt). This APK uses v2 and v3 signatures. Signing identifies the key used to sign the APK; it is not a security audit. Locally built APKs may have different hashes and signing keys and are not covered by this scan.
+The release verification record is in [SIGNATURE.txt](releases/v0.6.0/SIGNATURE.txt). This APK uses v2 and v3 signatures. Signing identifies the key used to sign the APK; it is not a security audit. Locally built APKs may have different hashes and signing keys and are not covered by this scan.
 
 ## Access and local data
 
-- **Accessibility:** manually enabled by the user. The service can retrieve visible window content and is configured for the YouTube and YouTube Music packages. It uses their visible controls to detect ads and request a click on an available Skip ad button. Screen contents are not saved or uploaded. Review [the service configuration](composeApp/src/androidMain/res/xml/skip_service.xml) before granting access.
+- **Accessibility:** manually enabled by the user. The service can retrieve visible window content and is configured for the YouTube and YouTube Music packages. Since v0.6.0 it also lists interactive windows so it can find YouTube in split screen, pop-up view or picture-in-picture; it reads content only from YouTube windows. It uses their visible controls to detect ads and request a click on an available Skip ad button. Screen contents are not saved or uploaded. Review [the service configuration](composeApp/src/androidMain/res/xml/skip_service.xml) before granting access.
 - **Audio settings:** `MODIFY_AUDIO_SETTINGS` allows the optional media-volume feature to lower detected ads to level 1 and restore the saved level. It does not record audio. Manual changes take priority.
 - **Floating controls:** use an Accessibility overlay. No separate `SYSTEM_ALERT_WINDOW` permission is requested.
 - **Local preferences:** include feature switches, skip-click count, floating position and temporary volume-recovery state. Uninstalling removes this app data. Immediate volume restoration cannot be guaranteed while Android has killed the service.
